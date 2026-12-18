@@ -1,0 +1,73 @@
+name: Deploy to GitHub Pages
+
+# Pure static frontend: pushing to main auto-builds and publishes to GitHub Pages.
+# The build output uses relative paths (vite base: "./"), so the project site also
+# works when deployed under a sub-path such as https://<user>.github.io/<repo>/.
+on:
+  push:
+    branches: [main]
+ # Allow manual trigger (emergency re-publish / first release)
+  workflow_dispatch:
+
+# Minimal permissions required for GitHub Pages publishing (GitHub recommended)
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Only one publish job runs at a time; never interrupt an in-flight deploy
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Build static output
+        run: npm run build
+
+ # GitHub Pages runs Jekyll by default; .nojekyll skips it so that
+ # files starting with _ are not dropped
+      - name: Disable Jekyll
+        run: touch dist/.nojekyll
+
+ # enablement: true tries to turn Pages on automatically (Source = Actions)
+ # when it is not enabled yet. If that fails due to repo permissions or
+ # branch protection, set Source to "GitHub Actions" manually in
+ # Settings -> Pages.
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
